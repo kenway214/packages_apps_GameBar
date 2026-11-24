@@ -162,4 +162,40 @@
     <string name="fps_record_empty">No FPS record sessions found</string>
     <string name="fps_record_stats_title">Session Summary</string>
 
+    <!-- Advanced Material 3 Expressive Color Picker -->
+    <string name="choose_color">Choose a color</string>
+    <string name="original_color">Original</string>
+    <string name="new_color">New color</string>
+    <string name="reset_picker_color">Reset color</string>
+    <string name="color_field">Saturation and brightness</string>
+    <string name="color_field_hint">Drag to explore a shade. Change its hue below.</string>
+    <string name="color_field_value">Saturation %1$d%%, brightness %2$d%%</string>
+    <string name="fine_tune_color">Fine-tune your color</string>
+    <string name="color_mode_hsv">HSV</string>
+    <string name="color_mode_rgb">RGB</string>
+    <string name="red_channel">Red</string>
+    <string name="green_channel">Green</string>
+    <string name="blue_channel">Blue</string>
+    <string name="alpha_channel">Opacity</string>
+    <string name="hex_color">Hex color</string>
+    <string name="hex_invalid">Enter a valid hexadecimal color, such as 6750A4.</string>
+    <string name="hue">Hue</string>
+    <string name="saturation">Saturation</string>
+    <string name="brightness">Brightness</string>
+    <string name="pick_wallpaper">Pick from wallpaper</string>
+    <string name="pick_image">Import an image</string>
+    <string name="use_color">Use color</string>
+    <string name="degree_value">%d°</string>
+    <string name="tone_value">%d</string>
+    <string name="percent_value">%d%%</string>
+    <string name="image_pick_hint">Tap on the image to sample a color.</string>
+    <string name="wallpaper_image_unavailable">Wallpaper image unavailable</string>
+    <string name="image_load_failed">Failed to load image</string>
+    <string name="wallpaper_extracted_colors">Wallpaper Palette</string>
+    <string name="sampled_color">Sampled color %s</string>
+    <string name="adjust_color">Adjust color</string>
+    <string name="image_palette">Image Palette</string>
+    <string name="default_color">Default</string>
+    <string name="cancel">Cancel</string>
+
 </resources>

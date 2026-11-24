@@ -42,6 +42,7 @@ import com.android.gamebar.R
 import com.android.gamebar.model.GameBarTab
 import com.android.gamebar.model.SelectOption
 import com.android.gamebar.ui.components.ExpressiveBottomBar
+import com.android.gamebar.ui.components.ExpressiveColorPickerDialog
 import com.android.gamebar.ui.components.ExpressiveScaffold
 import com.android.gamebar.ui.components.SelectOptionBottomSheet
 import com.android.gamebar.ui.screens.*
@@ -189,8 +190,24 @@ fun GameBarScreen(
         ).show()
     }
 
-    // Color picker
-    fun openColorPicker(title: String, currentColor: Int, showAlpha: Boolean, onColor: (Int) -> Unit) {
+    // Color picker target state
+    data class ColorPickerTarget(
+        val title: String,
+        val initialColor: Int,
+        val defaultColor: Int,
+        val showAlpha: Boolean,
+        val onApply: (Int) -> Unit,
+    )
+    var activeColorPicker by remember { mutableStateOf<ColorPickerTarget?>(null) }
+
+    fun openColorPicker(title: String, currentColor: Int, defaultColor: Int, showAlpha: Boolean, onColor: (Int) -> Unit) {
+        activeColorPicker = ColorPickerTarget(
+            title = title,
+            initialColor = currentColor,
+            defaultColor = defaultColor,
+            showAlpha = showAlpha,
+            onApply = onColor,
+        )
     }
 
     // Option Definitions for BottomSheets
@@ -381,7 +398,7 @@ fun GameBarScreen(
                             onBgAlphaChange = { bgAlpha = it; putInt("game_bar_background_alpha", it); applyPrefs() },
                             bgColor = bgColor,
                             onBgColorClick = {
-                                openColorPicker("Background Color", currentColor = bgColor, showAlpha = true) { picked ->
+                                openColorPicker("Background Color", currentColor = bgColor, defaultColor = 0xFF0D1117.toInt(), showAlpha = true) { picked ->
                                     bgColor = picked
                                     putInt("game_bar_background_color", picked)
                                     applyPrefs()
@@ -389,7 +406,7 @@ fun GameBarScreen(
                             },
                             titleColor = titleColor,
                             onTitleColorClick = {
-                                openColorPicker("Title Color", currentColor = titleColor, showAlpha = false) { picked ->
+                                openColorPicker("Title Color", currentColor = titleColor, defaultColor = 0xFF9FCEDE.toInt(), showAlpha = false) { picked ->
                                     titleColor = picked
                                     putInt("game_bar_title_color", picked)
                                     applyPrefs()
@@ -397,7 +414,7 @@ fun GameBarScreen(
                             },
                             valueColor = valueColor,
                             onValueColorClick = {
-                                openColorPicker("Value Color", currentColor = valueColor, showAlpha = false) { picked ->
+                                openColorPicker("Value Color", currentColor = valueColor, defaultColor = 0xFFFFB347.toInt(), showAlpha = false) { picked ->
                                     valueColor = picked
                                     putInt("game_bar_value_color", picked)
                                     applyPrefs()
@@ -643,6 +660,21 @@ fun GameBarScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showResetDefaultsDialog = false }) { Text(stringResource(android.R.string.cancel)) }
+            },
+        )
+    }
+
+    // Material 3 Expressive Color Picker Dialog
+    activeColorPicker?.let { target ->
+        ExpressiveColorPickerDialog(
+            title = target.title,
+            initialColor = target.initialColor,
+            defaultColor = target.defaultColor,
+            showAlpha = target.showAlpha,
+            onDismiss = { activeColorPicker = null },
+            onApply = {
+                target.onApply(it)
+                activeColorPicker = null
             },
         )
     }
