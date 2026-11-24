@@ -12,6 +12,7 @@ allow gamebar_app {
   drmserver_service
   game_service
   gpu_service
+  hardware_properties_service
   hint_service
   media_session_service
   mediaextractor_service

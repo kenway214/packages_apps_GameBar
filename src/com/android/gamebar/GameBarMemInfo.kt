@@ -1,16 +1,13 @@
 /*
- * SPDX-FileCopyrightText: 2025 kenway214
+ * SPDX-FileCopyrightText: 2025-2026 kenway214
  * SPDX-License-Identifier: Apache-2.0
  */
-
 
 package com.android.gamebar
 
 import java.io.BufferedReader
 import java.io.FileReader
 import java.io.IOException
-
-import java.util.Locale
 
 object GameBarMemInfo {
 
@@ -33,7 +30,7 @@ object GameBarMemInfo {
                     }
                 }
             }
-        } catch (e: IOException) {
+        } catch (_: IOException) {
             return "N/A"
         }
 
@@ -48,55 +45,57 @@ object GameBarMemInfo {
 
     private fun parseMemValue(line: String): Long {
         val parts = line.split("\\s+".toRegex())
-        if (parts.size < 3) {
+        if (parts.size < 2) {
             return 0L
         }
         return try {
             parts[1].toLong()
-        } catch (e: NumberFormatException) {
+        } catch (_: NumberFormatException) {
             0L
         }
     }
 
     fun getRamSpeed(): String {
+        val path = GameBarConfig.ramFreqPath ?: return "N/A"
         try {
-            BufferedReader(FileReader(GameBarConfig.ramFreqPath)).use { br ->
+            BufferedReader(FileReader(path)).use { br ->
                 val line = br.readLine()
                 if (!line.isNullOrEmpty()) {
-                    try {
-                        val khz = line.trim().toInt()
-                        val mhz = khz / 1000f
-                        return if (mhz >= 1000) {
+                    val raw = line.trim().split("\\s+".toRegex())[0].replace(Regex("[^0-9]"), "").toLongOrNull()
+                    if (raw != null) {
+                        val mhz = when {
+                            raw > 100_000_000L -> raw / 1_000_000f // Hz -> MHz
+                            raw > 100_000L     -> raw / 1_000f     // KHz -> MHz
+                            else               -> raw.toFloat()    // Already MHz
+                        }
+                        return if (mhz >= 1000f) {
                             String.format("%.3f GHz", mhz / 1000f)
                         } else {
                             String.format("%.0f MHz", mhz)
                         }
-                    } catch (ignored: NumberFormatException) {
                     }
                 }
             }
-        } catch (e: IOException) {
-            // ignore
-        }
+        } catch (_: Exception) {}
         return "N/A"
     }
 
     fun getRamTemp(): String {
+        val (path, divider) = GameBarConfig.getRamTempConfig()
+        if (path.isNullOrEmpty()) return "N/A"
         try {
-            BufferedReader(FileReader(GameBarConfig.ramTempPath)).use { br ->
+            BufferedReader(FileReader(path)).use { br ->
                 val line = br.readLine()
                 if (!line.isNullOrEmpty()) {
-                    try {
-                        val raw = line.trim().toInt()
-                        val celsius = raw / GameBarConfig.ramTempDivider.toFloat()
+                    val raw = line.trim().toIntOrNull()
+                    if (raw != null) {
+                        val div = if (divider > 0) divider else 1000
+                        val celsius = raw / div.toFloat()
                         return String.format("%.1f°C", celsius)
-                    } catch (ignored: NumberFormatException) {
                     }
                 }
             }
-        } catch (e: IOException) {
-            // ignore
-        }
+        } catch (_: Exception) {}
         return "N/A"
     }
 
@@ -112,9 +111,7 @@ object GameBarMemInfo {
                 }
                 return (totalPssKb / 1024).toString()
             }
-        } catch (e: Exception) {
-            // ignore
-        }
+        } catch (_: Exception) {}
         return "N/A"
     }
 }

@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import com.android.gamebar.utils.SysfsDetector
 import java.io.BufferedReader
 import java.io.FileReader
 import java.io.IOException
@@ -50,7 +51,7 @@ object GameBarBatteryInfo {
     }
 
     fun getBatteryTempC(context: Context): String {
-        // Primary source: battery broadcast temperature.
+        // Primary source: battery broadcast temperature
         try {
             val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             if (intent != null) {
@@ -62,25 +63,32 @@ object GameBarBatteryInfo {
                     }
                 }
             }
-        } catch (_: Exception) {
-            // Fallback below
+        } catch (_: Exception) {}
+
+        // Fallback source: sysfs temperature path
+        try {
+            val (path, divider) = GameBarConfig.getBatteryTempConfig()
+            if (!path.isNullOrEmpty()) {
+                val rawLine = readLine(path)
+                if (rawLine != null) {
+                    val raw = rawLine.trim().toIntOrNull()
+                    if (raw != null) {
+                        val div = if (divider > 0) divider else 1000
+                        val celsius = raw / div.toFloat()
+                        if (celsius in -30f..120f) {
+                            return String.format(Locale.getDefault(), "%.1f", celsius)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        // Tertiary fallback: HardwarePropertiesManager framework API
+        SysfsDetector.getHardwarePropertiesBatteryTemp(context)?.let { c ->
+            return String.format(Locale.getDefault(), "%.1f", c)
         }
 
-        // Fallback source: sysfs temperature path.
-        return try {
-            val (path, divider) = GameBarConfig.getBatteryTempConfig()
-            if (path == null) return "N/A"
-            val rawLine = readLine(path) ?: return "N/A"
-            val raw = rawLine.trim().toIntOrNull() ?: return "N/A"
-            val celsius = raw / divider.toFloat()
-            if (celsius in -30f..120f) {
-                String.format(Locale.getDefault(), "%.1f", celsius)
-            } else {
-                "N/A"
-            }
-        } catch (_: Exception) {
-            "N/A"
-        }
+        return "N/A"
     }
 
     private fun readLine(path: String): String? {

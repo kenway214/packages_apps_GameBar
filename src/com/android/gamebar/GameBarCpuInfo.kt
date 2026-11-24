@@ -1,16 +1,16 @@
 /*
- * SPDX-FileCopyrightText: 2025 kenway214
+ * SPDX-FileCopyrightText: 2025-2026 kenway214
  * SPDX-License-Identifier: Apache-2.0
  */
 
-
 package com.android.gamebar
 
+import com.android.gamebar.utils.SysfsDetector
 import java.io.BufferedReader
+import java.io.File
 import java.io.FileReader
 import java.io.IOException
-import java.io.File
-import java.util.*
+import java.util.Locale
 
 object GameBarCpuInfo {
 
@@ -47,17 +47,14 @@ object GameBarCpuInfo {
                 prevIdle = idle
                 "N/A"
             }
-        } catch (e: NumberFormatException) {
+        } catch (_: NumberFormatException) {
             "N/A"
         }
     }
 
     fun getCpuFrequencies(): List<String> {
         val result = mutableListOf<String>()
-        val basePath = GameBarConfig.cpuBasePath
-        if (basePath == null) {
-            return result
-        }
+        val basePath = GameBarConfig.cpuBasePath ?: return result
 
         val cpuDir = File(basePath)
         val files = cpuDir.listFiles { _, name -> name.matches(Regex("cpu\\d+")) }
@@ -76,7 +73,7 @@ object GameBarCpuInfo {
                     val khz = freqStr.trim().toInt()
                     val mhz = khz / 1000
                     result.add("${cpu.name}: $mhz MHz")
-                } catch (e: NumberFormatException) {
+                } catch (_: NumberFormatException) {
                     result.add("${cpu.name}: N/A")
                 }
             } else {
@@ -88,37 +85,41 @@ object GameBarCpuInfo {
 
     fun getCpuTemp(): String {
         val (path, divider) = GameBarConfig.getCpuTempConfig()
-        if (path == null) return "N/A"
-        
-        val line = readLine(path) ?: return "N/A"
-        val cleanLine = line.trim()
-        return try {
-            val raw = cleanLine.toFloat()
-            val celsius = raw / divider.toFloat()
-            // Sanity check: CPU temp should be between 0 and 150°C
-            if (celsius > 0f && celsius < 150f) {
-                String.format(Locale.getDefault(), "%.1f", celsius)
-            } else {
-                "N/A"
+        if (!path.isNullOrEmpty()) {
+            val line = readLine(path)
+            if (line != null) {
+                val cleanLine = line.trim()
+                try {
+                    val raw = cleanLine.toFloat()
+                    val div = if (divider > 0) divider else 1000
+                    val celsius = raw / div.toFloat()
+                    if (celsius in 0f..150f) {
+                        return String.format(Locale.getDefault(), "%.1f", celsius)
+                    }
+                } catch (_: NumberFormatException) {}
             }
-        } catch (e: NumberFormatException) {
-            "N/A"
         }
+
+        // Fallback: HardwarePropertiesManager framework API
+        GameBarConfig.context?.let { ctx ->
+            SysfsDetector.getHardwarePropertiesCpuTemp(ctx)?.let { c ->
+                return String.format(Locale.getDefault(), "%.1f", c)
+            }
+        }
+
+        return "N/A"
     }
 
-    private fun extractCpuNumber(cpuFolder: File): Int {
-        val name = cpuFolder.name.replace("cpu", "")
-        return try {
-            name.toInt()
-        } catch (e: NumberFormatException) {
-            -1
-        }
+    private fun extractCpuNumber(file: File): Int {
+        val name = file.name
+        val numberPart = name.replace("cpu", "")
+        return numberPart.toIntOrNull() ?: 0
     }
 
     private fun readLine(path: String): String? {
         return try {
             BufferedReader(FileReader(path)).use { it.readLine() }
-        } catch (e: IOException) {
+        } catch (_: IOException) {
             null
         }
     }

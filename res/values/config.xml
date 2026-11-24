@@ -1,38 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-     SPDX-FileCopyrightText: 2025 kenway214
+     SPDX-FileCopyrightText: 2025-2026 kenway214
      SPDX-License-Identifier: Apache-2.0
 -->
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
 
-    <!-- GameBar Device Paths Configuration -->
+    <!-- GameBar Universal Device Paths Configuration -->
     <!--
          HOW TO OVERRIDE PATHS:
-         - Set path to "dynamic" to use automatic sysfs detection script.
-         - To hardcode a specific node, replace "dynamic" with the absolute path
-           (e.g., /sys/class/thermal/thermal_zone15/temp)
-           
+         - Keep path as "dynamic" for universal automatic sysfs detection across
+           Qualcomm, MediaTek, Tensor, and Exynos platforms.
+         - To pin a specific node for a specific device, override it in a device
+           overlay (e.g. /sys/class/kgsl/kgsl-3d0/gpuclk).
+            
          HOW TO OVERRIDE DIVIDERS:
-         - Set divider to 0 to automatically detect whether temperatures are
-           milli/deci/celsius based on output values.
-         - Set to a manual divisor (e.g., 1000) if dynamic detection fails.
+         - Set divider to 0 to automatically detect whether temperatures/frequencies
+           are milli/deci/celsius or Hz/KHz/MHz based on raw sysfs magnitudes.
+         - Set to a manual divisor (e.g., 1000 or 1000000) to force fixed conversion.
     -->
 
     <!-- CPU Configuration -->
     <string name="config_cpu_temp_path" translatable="false">dynamic</string>
     <integer name="config_cpu_temp_divider">0</integer>
+    <string-array name="config_cpu_thermal_types" translatable="false">
+        <item>cpu_therm</item>
+        <item>cpuss</item>
+        <item>cpu-1-0-usr</item>
+        <item>soc-thermal</item>
+        <item>cpu</item>
+        <item>cluster0</item>
+    </string-array>
 
     <!-- GPU Configuration -->
-    <string name="config_gpu_usage_path" translatable="false">/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage</string>
-    <string name="config_gpu_clock_path" translatable="false">/sys/class/kgsl/kgsl-3d0/gpuclk</string>
+    <string name="config_gpu_usage_path" translatable="false">dynamic</string>
+    <string name="config_gpu_clock_path" translatable="false">dynamic</string>
     <string name="config_gpu_temp_path" translatable="false">dynamic</string>
     <integer name="config_gpu_temp_divider">0</integer>
-    <integer name="config_gpu_clock_divider">1000000</integer>
+    <integer name="config_gpu_clock_divider">0</integer>
     
     <!-- RAM Configuration -->
-    <string name="config_ram_freq_path" translatable="false">/sys/devices/system/cpu/bus_dcvs/DDR/cur_freq</string>
+    <string name="config_ram_freq_path" translatable="false">dynamic</string>
     <string name="config_ram_temp_path" translatable="false">dynamic</string>
     <integer name="config_ram_temp_divider">0</integer>
+
+    <!-- Battery Configuration -->
+    <string name="config_battery_temp_path" translatable="false">dynamic</string>
+    <integer name="config_battery_temp_divider">0</integer>
+
+    <!-- FPS Configuration -->
+    <string name="config_fps_sysfs_path" translatable="false">dynamic</string>
     
     <!-- Proc filesystem paths -->
     <string name="config_proc_stat_path" translatable="false">/proc/stat</string>

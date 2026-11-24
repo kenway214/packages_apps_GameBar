@@ -171,19 +171,20 @@ class GameBarFpsMeter private constructor(context: Context) {
     }
 
     private fun readLegacyFps(): Float {
+        val path = GameBarConfig.fpsSysfsPath ?: return -1f
         try {
-            BufferedReader(FileReader(GameBarConfig.fpsSysfsPath)).use { br ->
-                val line = br.readLine()
-                if (line != null && line.startsWith("fps:")) {
-                    val parts = line.split("\\s+".toRegex())
-                    if (parts.size >= 2) {
-                        return parts[1].trim().toFloat()
+            BufferedReader(FileReader(path)).use { br ->
+                val line = br.readLine()?.trim() ?: return -1f
+                val parts = line.split("\\s+".toRegex())
+                for (part in parts) {
+                    val clean = part.replace("fps:", "").replace("fps=", "").trim()
+                    val value = clean.toFloatOrNull()
+                    if (value != null && value in 1f..360f) {
+                        return value
                     }
                 }
             }
-        } catch (e: IOException) {
-            // Ignore errors
-        } catch (e: NumberFormatException) {
+        } catch (_: Exception) {
             // Ignore errors
         }
         return -1f

@@ -1,16 +1,19 @@
 /*
- * SPDX-FileCopyrightText: 2025 kenway214
+ * SPDX-FileCopyrightText: 2025-2026 kenway214
  * SPDX-FileCopyrightText: 2025 carlos 'klozz' jesus
  * SPDX-License-Identifier: Apache-2.0
  */
 
 package com.android.gamebar.utils
+
+import android.content.Context
+import android.os.HardwarePropertiesManager
 import android.util.Log
 import java.io.File
 
 /**
- * Utility class to automatically detect sysfs nodes for hardware monitoring.
- * Eliminates the need for device-specific overlays.
+ * Universal utility to automatically detect sysfs nodes and hardware properties
+ * for hardware monitoring across Qualcomm, MediaTek, Google Tensor, and Samsung Exynos.
  */
 object SysfsDetector {
     private const val TAG = "SysfsDetector"
@@ -22,35 +25,30 @@ object SysfsDetector {
     private val detectedDividers = mutableMapOf<String, Int>()
 
     /**
-     * Automatically detects the temperature divider by reading the node value
-     * and analyzing the raw temperature format (milli, deci, centi, or celsius)
-     *
-     * @param path The sysfs path to analyze
-     * @return The appropriate divider value (1000, 100, 10, or 1)
+     * Automatically detects temperature divider based on value magnitude
+     * (milli: 1000, centi: 100, deci: 10, or celsius: 1)
      */
     fun detectTemperatureDivider(path: String): Int {
         return try {
             val file = File(path)
-            if (!file.exists() || !file.canRead()) return 1000 //by default
+            if (!file.exists() || !file.canRead()) return 1000
 
             val content = file.readText().trim()
             if (content.isEmpty()) return 1000
 
             val rawValue = content.toInt()
 
-            // Detect format based on typical temperature values
             when {
-                rawValue in 20000..50000 -> 1000 // Mili-celsius (example: 35000 = 35°C)
-                rawValue in 2000..5000 -> 100    // Centi-celsius (example: 3500 = 35°c)
-                rawValue in 200..500 -> 10       // Deci-celsius (example: 350 = 35°C)
-                rawValue in 20..100 -> 1         //celcius
-                else -> 1000 // by default use 1000
+                rawValue in 20000..120000 -> 1000 // Milli-celsius (e.g. 35000 = 35°C)
+                rawValue in 2000..12000   -> 100  // Centi-celsius (e.g. 3500 = 35°C)
+                rawValue in 200..1200     -> 10   // Deci-celsius (e.g. 350 = 35°C)
+                rawValue in 20..150       -> 1    // Celsius
+                else -> 1000
             }.also { divider ->
-                Log.d("GameBarConfig:","Detected temperature divider for $path: $divider (raw value: $rawValue)")
+                Log.d(TAG, "Detected temperature divider for $path: $divider (raw: $rawValue)")
             }
-
-        } catch (e: Exception){
-            Log.w(TAG, "Failed to detect temperature divider for $path, using default 1000")
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to detect temperature divider for $path, fallback 1000")
             1000
         }
     }
@@ -59,27 +57,19 @@ object SysfsDetector {
      * Detects path and divider for battery temperature
      */
     fun getBatteryTempInfo(): Pair<String?, Int> {
-        val path = getBatteryTempPath()
-        if (path == null) return Pair(null, 1000)
+        val path = getBatteryTempPath() ?: return Pair(null, 1000)
         
-        if (detectedDividers.containsKey("battery_temp")) {
-            return Pair(path, detectedDividers["battery_temp"]!!)
-        }
+        detectedDividers["battery_temp"]?.let { return Pair(path, it) }
         
-        // Detectar divisor automáticamente
         val divider = detectTemperatureDivider(path)
         detectedDividers["battery_temp"] = divider
         return Pair(path, divider)
     }
 
     /**
-     * Dynamically searches for CPU temperature node with type-based prioritization
-     * For cpuss-0, cpuss-1, etc., selects the first available one
-     * 
-     * @return The path to CPU temperature node or null if not found
+     * Dynamically searches for CPU temperature node with prioritized sensor types
      */
-    private fun findCpuTempPath(): String? {
-        // Return cached path if available
+    fun findCpuTempPath(customTypes: Array<String>? = null): String? {
         detectedPaths["cpu_temp"]?.let { return it }
 
         val thermalBaseDirs = arrayOf(
@@ -87,24 +77,22 @@ object SysfsDetector {
             "/sys/devices/virtual/thermal"
         )
 
-        // Priority order for CPU sensor types (most specific to least specific)
-        // add more on newer or older devices
-        val priorityTypes = arrayOf(
-            "cpu_therm",    // Highest priority - specific CPU thermal
-            "cpuss",        // CPU subsystem
-            "cpu",          // Generic CPU
-            "cluster0"     // CPU clusters
+        val priorityTypes = customTypes?.takeIf { it.isNotEmpty() } ?: arrayOf(
+            "cpu_therm",
+            "cpuss",
+            "cpu-1-0-usr",
+            "soc-thermal",
+            "cpu",
+            "cluster0"
         )
 
-       // Scan all thermal base directories
         for (baseDirPath in thermalBaseDirs) {
             val baseDir = File(baseDirPath)
             if (!baseDir.exists() || !baseDir.isDirectory()) continue
 
-            Log.d(TAG, "Scanning thermal directory: $baseDirPath")
-
             // First pass: search by priority type order
             for (priorityType in priorityTypes) {
+                val pLower = priorityType.lowercase()
                 baseDir.listFiles()?.forEach { zone ->
                     val typeFile = File(zone, "type")
                     val tempFile = File(zone, "temp")
@@ -112,26 +100,24 @@ object SysfsDetector {
                     if (typeFile.exists() && tempFile.exists() && tempFile.canRead()) {
                         try {
                             val type = typeFile.readText().trim().lowercase()
-                            
-                            // For cpuss, accept any cpuss-* variant (cpuss-0, cpuss-1, etc.)
                             val isMatch = when {
-                                priorityType == "cpuss" && type.startsWith("cpuss") -> true
-                                else -> type == priorityType
+                                pLower == "cpuss" && type.startsWith("cpuss") -> true
+                                pLower == "cpu_therm" && type.startsWith("cpu_therm") -> true
+                                else -> type == pLower || type.startsWith(pLower)
                             }
-                            
+
                             if (isMatch) {
-                                detectedPaths["cpu_temp"] = tempFile.absolutePath
-                                Log.d(TAG, "Found CPU temp (priority): ${tempFile.absolutePath} (type=$type)")
-                                return tempFile.absolutePath
+                                val path = tempFile.absolutePath
+                                detectedPaths["cpu_temp"] = path
+                                Log.d(TAG, "Found CPU temp (priority): $path (type=$type)")
+                                return path
                             }
-                        } catch (e: Exception) {
-                            // Continue to next file on error
-                        }
+                        } catch (_: Exception) {}
                     }
                 }
             }
 
-            // Second pass: search for any thermal zone that might be CPU-related
+            // Second pass: fallback pattern matching
             baseDir.listFiles()?.forEach { zone ->
                 val typeFile = File(zone, "type")
                 val tempFile = File(zone, "temp")
@@ -139,25 +125,21 @@ object SysfsDetector {
                 if (typeFile.exists() && tempFile.exists() && tempFile.canRead()) {
                     try {
                         val type = typeFile.readText().trim().lowercase()
-                        
-                        // Look for patterns indicating CPU sensor
-                        if (type.contains("cpu") || 
-                            type.contains("core") || 
+                        if (type.contains("cpu") ||
+                            type.contains("core") ||
                             type.contains("cluster") ||
                             type.contains("tsens") ||
                             type.startsWith("thermal")) {
                             
-                            // Read value to verify it's a reasonable temperature
                             val tempValue = tempFile.readText().trim().toIntOrNull()
-                            if (tempValue != null && tempValue in 20000..90000) { // 20-90°C in milli
-                                detectedPaths["cpu_temp"] = tempFile.absolutePath
-                                Log.d(TAG, "Found CPU temp (fallback): ${tempFile.absolutePath} (type=$type)")
-                                return tempFile.absolutePath
+                            if (tempValue != null && tempValue in 20000..120000) {
+                                val path = tempFile.absolutePath
+                                detectedPaths["cpu_temp"] = path
+                                Log.d(TAG, "Found CPU temp (fallback): $path (type=$type)")
+                                return path
                             }
                         }
-                    } catch (e: Exception) {
-                        // Continue to next file on error
-                    }
+                    } catch (_: Exception) {}
                 }
             }
         }
@@ -168,26 +150,19 @@ object SysfsDetector {
     }
 
     /**
-     * Gets CPU temperature path and divider information
-     * 
-     * @return Pair containing path and divider, or (null, 1000) if not found
+     * Gets CPU temperature path and divider
      */
-    fun getCpuTempInfo(): Pair<String?, Int> {
-        val path = getCpuTempPath()
-        if (path == null) return Pair(null, 1000)
+    fun getCpuTempInfo(customTypes: Array<String>? = null): Pair<String?, Int> {
+        val path = findCpuTempPath(customTypes) ?: return Pair(null, 1000)
 
-        // Return cached divider if available
-        if (detectedDividers.containsKey("cpu_temp")) {
-            return Pair(path, detectedDividers["cpu_temp"]!!)
-        }
+        detectedDividers["cpu_temp"]?.let { return Pair(path, it) }
 
-        // Auto-detect divider and cache it
         val divider = detectTemperatureDivider(path)
         detectedDividers["cpu_temp"] = divider
         return Pair(path, divider)
     }
 
-    // Possible paths for each hardware component
+    // Fallback paths across Qualcomm, MediaTek, Tensor, Exynos, OPlus
     private val BATTERY_TEMP_PATHS = arrayOf(
         "/sys/class/power_supply/battery/temp",
         "/sys/class/power_supply/battery/batt_temp",
@@ -200,17 +175,44 @@ object SysfsDetector {
     )
     
     private val FPS_PATHS = arrayOf(
+        "/sys/class/drm/sde-crtc-0/measured_fps",
         "/sys/class/drm/card0/sde_crtc_fps",
-        "/sys/class/graphics/fb0/fps",
         "/sys/class/graphics/fb0/measured_fps",
-        "/sys/class/drm/sde-crtc-0/measured_fps"
+        "/sys/class/graphics/fb0/fps"
     )
 
-    /**
-     * Detect a valid sysfs path from a list of possible paths
-     */
+    private val GPU_USAGE_PATHS = arrayOf(
+        "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
+        "/sys/class/kgsl/kgsl-3d0/gpubusy",
+        "/sys/class/misc/mali0/device/gpu_busy",
+        "/sys/devices/platform/13040000.mali/gpu_busy",
+        "/sys/devices/platform/13000000.mali/gpu_busy",
+        "/sys/class/devfreq/gpufreq/load",
+        "/sys/class/devfreq/3d0.gpu/load"
+    )
+
+    private val GPU_CLOCK_PATHS = arrayOf(
+        "/sys/class/kgsl/kgsl-3d0/gpuclk",
+        "/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq",
+        "/sys/class/misc/mali0/device/cur_freq",
+        "/sys/devices/platform/13040000.mali/cur_freq",
+        "/sys/devices/platform/13000000.mali/cur_freq",
+        "/sys/kernel/ged/hal/current_freq",
+        "/sys/class/devfreq/gpufreq/cur_freq",
+        "/sys/class/devfreq/3d0.gpu/cur_freq"
+    )
+
+    private val RAM_FREQ_PATHS = arrayOf(
+        "/sys/devices/system/cpu/bus_dcvs/DDR/cur_freq",
+        "/sys/class/devfreq/soc:qcom,cpu-cpu-llcc-bw/cur_freq",
+        "/sys/class/devfreq/soc:qcom,cpu-llcc-ddr-bw/cur_freq",
+        "/sys/devices/platform/10012000.dvfsrc/helio-dvfsrc/opp_table",
+        "/sys/class/devfreq/dramfreq/cur_freq",
+        "/sys/class/devfreq/ddrfreq/cur_freq",
+        "/sys/class/devfreq/scene-frequency/sprd_governor/ddr_cur_freq"
+    )
+
     private fun detectPath(pathType: String, possiblePaths: Array<String>): String? {
-        // Check cache first
         detectedPaths[pathType]?.let { return it }
         
         for (path in possiblePaths) {
@@ -227,7 +229,6 @@ object SysfsDetector {
         return null
     }
 
-    /** Helper to dynamically find thermal zone by its type name */
     private fun findThermalZonePath(vararg possibleTypes: String): String? {
         val thermalBaseDirs = arrayOf("/sys/class/thermal", "/sys/devices/virtual/thermal")
         for (baseDirPath in thermalBaseDirs) {
@@ -242,20 +243,19 @@ object SysfsDetector {
                     try {
                         val type = typeFile.readText().trim().lowercase()
                         for (pt in possibleTypes) {
-                            if (type == pt || type.startsWith(pt)) {
+                            val ptLower = pt.lowercase()
+                            if (type == ptLower || type.startsWith(ptLower)) {
                                 return tempFile.absolutePath
                             }
                         }
-                    } catch (e: Exception) {
-                        // Ignore read errors and continue
-                    }
+                    } catch (_: Exception) {}
                 }
             }
         }
         return null
     }
 
-    /** @return GPU temperature sysfs path and divider based on KGSL or generic thermal zones */
+    /** GPU temperature sysfs path and divider */
     fun getGpuTempInfo(): Pair<String?, Int> {
         if (detectedPaths.containsKey("gpu_temp")) {
             val path = detectedPaths["gpu_temp"]
@@ -263,12 +263,10 @@ object SysfsDetector {
             return Pair(path, divider)
         }
 
-        // Always try standard kgsl direct path first
         var path: String? = "/sys/class/kgsl/kgsl-3d0/temp"
         val kgslFile = File(path!!)
         if (!kgslFile.exists() || !kgslFile.canRead()) {
-            // Fallback to standard thermal zones typical of qualcomm/mediatek GPUs
-            path = findThermalZonePath("gpuss-0", "gpu", "gpuss")
+            path = findThermalZonePath("gpuss-0", "gpu", "gpuss", "mali", "sgx")
         }
 
         if (path != null) {
@@ -284,7 +282,7 @@ object SysfsDetector {
         return Pair(null, 1000)
     }
 
-    /** @return RAM/Memory temperature sysfs path and divider */
+    /** RAM/Memory temperature sysfs path and divider */
     fun getRamTempInfo(): Pair<String?, Int> {
         if (detectedPaths.containsKey("ram_temp")) {
             val path = detectedPaths["ram_temp"]
@@ -292,7 +290,6 @@ object SysfsDetector {
             return Pair(path, divider)
         }
 
-        // Dynamically find RAM thermal zone
         val path = findThermalZonePath("ddr", "ram", "mch", "pop")
         if (path != null) {
             val file = File(path)
@@ -306,52 +303,84 @@ object SysfsDetector {
         return Pair(null, 1000)
     }
 
-    // Public API for each hardware component
-    
+    // Public detection accessors
     fun getFpsPath(): String? = detectPath("fps", FPS_PATHS)
-    
     fun getBatteryTempPath(): String? = detectPath("battery_temp", BATTERY_TEMP_PATHS)
-
-    /** @return CPU temperature sysfs path or null if not supported */
     fun getCpuTempPath(): String? = findCpuTempPath()
+    fun getGpuUsagePath(): String? = detectPath("gpu_usage", GPU_USAGE_PATHS)
+    fun getGpuClockPath(): String? = detectPath("gpu_clock", GPU_CLOCK_PATHS)
+    fun getRamFreqPath(): String? = detectPath("ram_freq", RAM_FREQ_PATHS)
 
-    /** @return CPU base sysfs path*/
     fun getCpuBasePath(): String? {
-        // Check cache first
         detectedPaths["cpu_base"]?.let { return it }
-        
         val path = "/sys/devices/system/cpu"
         val file = File(path)
         if (file.exists() && file.isDirectory()) {
             detectedPaths["cpu_base"] = path
-            Log.d(TAG, "Using CPU base path: $path")
             return path
         }
-        
-        Log.w(TAG, "CPU base path not found: $path")
         detectedPaths["cpu_base"] = null
         return null
     }
 
-    /**
-     * Clear cache and re-detect all paths (useful for debugging)
-     */
+    /** Framework HardwarePropertiesManager thermal fallbacks */
+    fun getHardwarePropertiesCpuTemp(context: Context): Float? {
+        return try {
+            val hpm = context.getSystemService(Context.HARDWARE_PROPERTIES_SERVICE) as? HardwarePropertiesManager
+            val temps = hpm?.getDeviceTemperatures(
+                HardwarePropertiesManager.DEVICE_TEMPERATURE_CPU,
+                HardwarePropertiesManager.TEMPERATURE_CURRENT
+            )
+            if (temps != null && temps.isNotEmpty()) {
+                val temp = temps[0]
+                if (temp != HardwarePropertiesManager.UNDEFINED_TEMPERATURE && temp in 0f..150f) {
+                    temp
+                } else null
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun getHardwarePropertiesGpuTemp(context: Context): Float? {
+        return try {
+            val hpm = context.getSystemService(Context.HARDWARE_PROPERTIES_SERVICE) as? HardwarePropertiesManager
+            val temps = hpm?.getDeviceTemperatures(
+                HardwarePropertiesManager.DEVICE_TEMPERATURE_GPU,
+                HardwarePropertiesManager.TEMPERATURE_CURRENT
+            )
+            if (temps != null && temps.isNotEmpty()) {
+                val temp = temps[0]
+                if (temp != HardwarePropertiesManager.UNDEFINED_TEMPERATURE && temp in 0f..150f) {
+                    temp
+                } else null
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun getHardwarePropertiesBatteryTemp(context: Context): Float? {
+        return try {
+            val hpm = context.getSystemService(Context.HARDWARE_PROPERTIES_SERVICE) as? HardwarePropertiesManager
+            val temps = hpm?.getDeviceTemperatures(
+                HardwarePropertiesManager.DEVICE_TEMPERATURE_BATTERY,
+                HardwarePropertiesManager.TEMPERATURE_CURRENT
+            )
+            if (temps != null && temps.isNotEmpty()) {
+                val temp = temps[0]
+                if (temp != HardwarePropertiesManager.UNDEFINED_TEMPERATURE && temp in -30f..120f) {
+                    temp
+                } else null
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun resetDetection() {
         detectedPaths.clear()
+        detectedDividers.clear()
         Log.d(TAG, "Sysfs detection cache cleared")
-    }
-    
-    /**
-     * Check if a specific hardware component is supported
-     * for future usage
-     */
-    fun isComponentSupported(component: String): Boolean {
-        return when (component) {
-            "fps" -> getFpsPath() != null
-            "battery_temp" -> getBatteryTempPath() != null
-            "cpu_temp" -> getCpuTempPath() != null
-            "cpu_base" -> getCpuBasePath() != null
-            else -> false
-        }
     }
 }
