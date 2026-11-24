@@ -39,9 +39,6 @@ import com.android.gamebar.GameBarMonitorService
 import com.android.gamebar.GameBarSettingsActivity
 import com.android.gamebar.PresetManager
 import com.android.gamebar.R
-import com.android.gamebar.colorpicker.ColorPickerDialog
-import com.android.gamebar.colorpicker.ColorPickerDialogListener
-import com.android.gamebar.colorpicker.ColorShape
 import com.android.gamebar.model.GameBarTab
 import com.android.gamebar.model.SelectOption
 import com.android.gamebar.ui.components.ExpressiveBottomBar
@@ -193,26 +190,7 @@ fun GameBarScreen(
     }
 
     // Color picker
-    fun openColorPicker(dialogId: Int, currentColor: Int, showAlpha: Boolean, onColor: (Int) -> Unit) {
-        val activity = context as? FragmentActivity ?: return
-        val picker = ColorPickerDialog.newBuilder()
-            .setDialogId(dialogId)
-            .setDialogType(ColorPickerDialog.TYPE_CUSTOM)
-            .setDialogTitle(R.string.gamebar_default_title)
-            .setColorShape(ColorShape.CIRCLE)
-            .setAllowPresets(true)
-            .setAllowCustom(true)
-            .setShowAlphaSlider(showAlpha)
-            .setShowColorShades(true)
-            .setColor(currentColor)
-            .create()
-        picker.setColorPickerDialogListener(object : ColorPickerDialogListener {
-            override fun onColorSelected(dialogId: Int, color: Int) {
-                onColor(color)
-            }
-            override fun onDialogDismissed(dialogId: Int) {}
-        })
-        picker.show(activity.supportFragmentManager, "gamebar-color-$dialogId")
+    fun openColorPicker(title: String, currentColor: Int, showAlpha: Boolean, onColor: (Int) -> Unit) {
     }
 
     // Option Definitions for BottomSheets
@@ -403,7 +381,7 @@ fun GameBarScreen(
                             onBgAlphaChange = { bgAlpha = it; putInt("game_bar_background_alpha", it); applyPrefs() },
                             bgColor = bgColor,
                             onBgColorClick = {
-                                openColorPicker(dialogId = 1001, currentColor = bgColor, showAlpha = true) { picked ->
+                                openColorPicker("Background Color", currentColor = bgColor, showAlpha = true) { picked ->
                                     bgColor = picked
                                     putInt("game_bar_background_color", picked)
                                     applyPrefs()
@@ -411,7 +389,7 @@ fun GameBarScreen(
                             },
                             titleColor = titleColor,
                             onTitleColorClick = {
-                                openColorPicker(dialogId = 1002, currentColor = titleColor, showAlpha = false) { picked ->
+                                openColorPicker("Title Color", currentColor = titleColor, showAlpha = false) { picked ->
                                     titleColor = picked
                                     putInt("game_bar_title_color", picked)
                                     applyPrefs()
@@ -419,7 +397,7 @@ fun GameBarScreen(
                             },
                             valueColor = valueColor,
                             onValueColorClick = {
-                                openColorPicker(dialogId = 1003, currentColor = valueColor, showAlpha = false) { picked ->
+                                openColorPicker("Value Color", currentColor = valueColor, showAlpha = false) { picked ->
                                     valueColor = picked
                                     putInt("game_bar_value_color", picked)
                                     applyPrefs()
