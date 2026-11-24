@@ -13,9 +13,10 @@ import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
-import com.android.gamebar.R
-import com.android.gamebar.ui.theme.GameBarComposeTheme
+import com.android.gamebar.ui.GameBarScreen
+import com.android.gamebar.ui.theme.GameBarTheme
 
 class GameBarSettingsActivity : FragmentActivity() {
 
@@ -28,9 +29,12 @@ class GameBarSettingsActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
         setContent {
-            GameBarComposeTheme {
-                GameBarSettingsScreen(
+            GameBarTheme {
+                GameBarScreen(
+                    onBack = { finish() },
                     onOpenPerAppConfig = {
                         startActivity(Intent(this, GameBarPerAppConfigActivity::class.java))
                     },
@@ -43,7 +47,7 @@ class GameBarSettingsActivity : FragmentActivity() {
                     onOpenPresetManager = {
                         startActivity(Intent(this, PresetManagementActivity::class.java))
                     },
-                    onToggleLauncherIcon = { enabled -> setLauncherIconEnabled(enabled) }
+                    onToggleLauncherIcon = { enabled -> setLauncherIconEnabled(enabled) },
                 )
             }
         }
@@ -59,7 +63,7 @@ class GameBarSettingsActivity : FragmentActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        
+
         when (requestCode) {
             OVERLAY_PERMISSION_REQUEST_CODE -> {
                 if (Settings.canDrawOverlays(this)) {
@@ -80,5 +84,4 @@ class GameBarSettingsActivity : FragmentActivity() {
         }
         packageManager.setComponentEnabledSetting(componentName, state, PackageManager.DONT_KILL_APP)
     }
-
 }

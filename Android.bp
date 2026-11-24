@@ -38,6 +38,11 @@ android_app {
         "org.lineageos.settings.resources"
     ],
 
+    kotlincflags: [
+        "-Xjvm-default=all",
+        "-P plugin:androidx.compose.compiler.plugins.kotlin:sourceInformation=true",
+    ],
+
     required: [
         "privapp_whitelist_com.android.gamebar.xml",
         "preinstalled-packages-platform-gamebar.xml",
